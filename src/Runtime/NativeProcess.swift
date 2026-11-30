@@ -99,26 +99,120 @@ private final class ProcessOutput {
   }
 }
 
+/// Coordinates cancellation and the host deadline for a short-lived child.
+private final class ProcessTermination: @unchecked Sendable {
+  private enum State {
+    case active, cancelled, timedOut, finished
+  }
+
+  private let lock = NSLock()
+  private let timeout: DispatchTimeInterval
+  private weak var process: Process?
+  private var state = State.active
+
+  init(timeout: DispatchTimeInterval) {
+    self.timeout = timeout
+  }
+
+  func start(for process: Process) {
+    lock.lock()
+    defer { lock.unlock() }
+    guard state != .finished else { return }
+    self.process = process
+    // Cancellation may arrive before Process.run returns and the child is registered.
+    if state == .cancelled {
+      killChild()
+      return
+    }
+    DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { [weak self] in
+      self?.expire()
+    }
+  }
+
+  func cancel() {
+    lock.lock()
+    defer { lock.unlock() }
+    guard state == .active else { return }
+    state = .cancelled
+    killChild()
+  }
+
+  private func expire() {
+    lock.lock()
+    defer { lock.unlock() }
+    if state == .active, killChild() { state = .timedOut }
+  }
+
+  /// Called under the lock.
+  @discardableResult
+  private func killChild() -> Bool {
+    guard let process, process.isRunning else { return false }
+    // A stuck Wine command may be unable to handle a graceful termination signal.
+    return Darwin.kill(process.processIdentifier, SIGKILL) == 0
+  }
+
+  func finish() -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    let timedOut = state == .timedOut
+    state = .finished
+    return timedOut
+  }
+}
+
 /// Runs a native tool with session logging and optional launcher progress records.
 enum NativeProcess {
-  /// Checks cancellation before launch and after exit.
-  /// LauncherSession.stop terminates the session's Wine processes.
+  /// A timed command terminates and reaps the child on cancellation or timeout.
+  /// LauncherSession.stop manages the Wine process tree for the session.
   static func run(
     _ executable: URL,
     _ arguments: [String],
     environment: [String: String]? = nil,
     log: URL,
+    timeout: DispatchTimeInterval? = nil,
     onOutput: (@MainActor @Sendable (String) -> Void)? = nil
   ) async throws {
     try Task.checkCancellation()
 
-    let exitStatus = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Int32, Error>) in
+    let termination = timeout.map(ProcessTermination.init)
+    let result = await withTaskCancellationHandler {
+      await runAndWait(executable, arguments, environment: environment, log: log, termination: termination, onOutput: onOutput)
+    } onCancel: {
+      termination?.cancel()
+    }
+
+    try Task.checkCancellation()
+    let exitStatus = try result.get()
+    guard exitStatus == 0 else {
+      throw ApplicationError(message: "\(executable.lastPathComponent) exited with status \(exitStatus). See the session log.")
+    }
+  }
+
+  static func appendToLog(_ message: String, log: URL) throws {
+    let output = try openLog(log)
+    defer { try? output.close() }
+    try output.write(contentsOf: Data("\n\(message)\n".utf8))
+  }
+
+  private static func openLog(_ log: URL) throws -> FileHandle {
+    let descriptor = Darwin.open(log.path, O_WRONLY | O_CREAT | O_APPEND, 0o600)
+    guard descriptor >= 0 else {
+      throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+    }
+    return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+  }
+
+  private static func runAndWait(
+    _ executable: URL,
+    _ arguments: [String],
+    environment: [String: String]?,
+    log: URL,
+    termination: ProcessTermination?,
+    onOutput: (@MainActor @Sendable (String) -> Void)?
+  ) async -> Result<Int32, Error> {
+    await withCheckedContinuation { continuation in
       do {
-        let descriptor = Darwin.open(log.path, O_WRONLY | O_CREAT | O_APPEND, 0o600)
-        guard descriptor >= 0 else {
-          throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-        }
-        let output = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        let output = try openLog(log)
         let reader = try ProcessOutput(log: output, onLine: onOutput)
 
         let process = Process()
@@ -130,32 +224,33 @@ enum NativeProcess {
         process.standardInput = FileHandle.nullDevice
 
         process.terminationHandler = { process in
+          let status = process.terminationStatus
+          let timedOut = termination?.finish() == true && process.terminationReason == .uncaughtSignal && status == SIGKILL
           reader.finish { error in
-            if let error {
-              continuation.resume(throwing: error)
+            if timedOut {
+              continuation.resume(returning: .failure(ApplicationError(message: "\(executable.lastPathComponent) timed out. See the session log.")))
+            } else if let error {
+              continuation.resume(returning: .failure(error))
             } else {
-              continuation.resume(returning: process.terminationStatus)
+              continuation.resume(returning: .success(status))
             }
           }
         }
 
         do {
+          try Task.checkCancellation()
           try process.run()
+          termination?.start(for: process)
 
           // Close the parent's write handle; ProcessOutput closes the read handle when finished.
           try? reader.pipe.fileHandleForWriting.close()
         } catch {
           try? reader.pipe.fileHandleForWriting.close()
-          reader.finish { _ in continuation.resume(throwing: error) }
+          reader.finish { _ in continuation.resume(returning: .failure(error)) }
         }
       } catch {
-        continuation.resume(throwing: error)
+        continuation.resume(returning: .failure(error))
       }
-    }
-
-    try Task.checkCancellation()
-    guard exitStatus == 0 else {
-      throw ApplicationError(message: "\(executable.lastPathComponent) exited with status \(exitStatus). See the session log.")
     }
   }
 }
