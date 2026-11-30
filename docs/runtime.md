@@ -17,9 +17,9 @@ Implementation: [RuntimeInstaller.swift](../src/Runtime/RuntimeInstaller.swift) 
 | --- | --- |
 | `RuntimePackages.json` | Catalog schema 1; download URL and SHA-256 for each packaged architecture. |
 | Download | SHA-256 matches its catalog entry. |
-| `runtime.json` | Manifest schema 2, native architecture, Dock protocol 5 and a compatible minimum macOS version. |
+| `runtime.json` | Manifest schema 2 or 3, native architecture, Dock protocol 5 and a compatible minimum macOS version. Schema 3 requires a probe-aware launcher and an Intel graphics probe. |
 | Executables and libraries | Required files exist, executables have execution permission, and Mach-O/PE headers match the selected architecture. |
-| Metal backend | Both DXVK and MoltenVK are present and match the native architecture. |
+| Metal backend | DXVK, MoltenVK and any declared graphics probe match the native architecture. |
 | Runtime helper | `MTGO.app` passes strict code-signature verification. |
 
 Downloads are extracted and validated in a staging directory on the installation volume. Validation and cancellation checks precede replacement of an installed runtime. Successful installation also registers the helper with Launch Services.
@@ -182,9 +182,13 @@ Implementation: [SessionLock.swift](../src/Launcher/SessionLock.swift) and [Laun
 | Shared build recipes and archives | [native.bzl](../third_party/native.bzl). |
 | Linux commands and cache behavior | [Development](development.md#linux-runtime-builds). |
 
-Wine links against GnuTLS, FreeType and MoltenVK. DXVK uses pinned MetalSharp `v3.1.1-macos.3` binaries: ARM64X for ARM64 and an Intel DLL for x86_64. Updating DXVK repackages runtimes without recompiling Wine. Metal and OpenGL comparison apps share a Wine build.
+Wine links against GnuTLS, FreeType and MoltenVK. The ARM64 runtime uses MetalSharp DXVK `v3.1.1-macos.3`. The x86_64 runtime uses the D3D9 build from DXVK-macOS `v1.10.3-metal-d3d9-1`, which can render without `robustBufferAccess2` and `nullDescriptor`. Updating DXVK repackages runtimes without recompiling Wine.
 
-macOS source builds use Rosetta for Intel recipes. Linux builds use native host tools and OSXCross for macOS targets, including Linux FreeType and NLS data for Wine's build tools. Target-specific Darwin binutils and pkg-config directories prevent linking against Linux libraries.
+The x86_64 MoltenVK build uses direct Metal resource bindings and a single command queue on Intel GPUs. It disables Metal binary archives on those GPUs to avoid render-pipeline link failures when reusing an archive. Vulkan and DXVK pipeline-state caching stay enabled.
+
+With hardware rendering selected, a probe creates a Direct3D 9Ex hardware device, renders a triangle and reads back a pixel. The launcher continues as soon as the probe exits. If Wine stalls, the launcher terminates the probe process after a 10-second host deadline. A failed or timed-out probe selects WineD3D for that session and records the reason in the session log. Cancelling startup terminates an active probe immediately. Software rendering skips the probe and disables WPF hardware acceleration. DXVK stores reusable pipeline state in `drive_c/.mtgo-dxvk`. Intel GPU validation needs repeated game starts and window rendering after the first launch.
+
+On Apple silicon, macOS source builds use Rosetta for Intel recipes. Linux builds use native host tools and OSXCross for macOS targets, including Linux FreeType and NLS data for Wine's build tools. Target-specific Darwin binutils and pkg-config directories prevent linking against Linux libraries.
 
 ### Packaging
 

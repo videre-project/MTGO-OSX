@@ -21,12 +21,12 @@ MTGO runs under Wine with .NET Framework 4.8.1 natively on both Intel and Apple 
 
 ## Build and Run
 
-Build on an Apple silicon Mac with Xcode or Command Line Tools and the .NET 10 SDK. Intel runtime builds also require Rosetta.
+Build on an Apple silicon Mac with Xcode or Command Line Tools and the .NET 10 SDK. Intel-only builds can also run on an Intel Mac. See [Intel Testing](docs/development.md#intel-testing).
 
 ```sh
 ./bazelw build //:MTGO //:runtime_arm64
 runtime_dir="$(mktemp -d)"
-tar -xJf bazel-bin/src/runtime-0.1.0-macos-arm64.tar.xz -C "$runtime_dir"
+tar -xJf bazel-bin/src/runtime-0.1.6-macos-arm64.tar.xz -C "$runtime_dir"
 MTGO_RUNTIME_ROOT="$runtime_dir" ./bazelw run //:MTGO
 ```
 
