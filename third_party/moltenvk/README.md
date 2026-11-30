@@ -8,6 +8,7 @@
 | Source directories and Metal translation patches | [BUILD.bazel](BUILD.bazel). |
 | CMake options and dependency wiring | [CMakeLists.txt](CMakeLists.txt). |
 | SDK compatibility | [moltenvk-sdk14.patch](patches/moltenvk-sdk14.patch). |
+| Intel GPU profile | [moltenvk-intel-graphics.patch](patches/moltenvk-intel-graphics.patch), applied to the x86_64 build. |
 
 Pass verified source directories through the CMake wrapper. Configuration uses these local dependencies without additional downloads.
 

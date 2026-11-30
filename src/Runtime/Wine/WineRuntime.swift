@@ -14,6 +14,7 @@ private struct RuntimeManifest: Decodable {
   let direct3D9: String?
   let vulkanLibrary: String?
   let dxvkRequiresAppleGPU: Bool?
+  let graphicsProbe: String?
 }
 
 /// Validated native Wine binaries and the prefix used by one MTGO session.
@@ -25,12 +26,13 @@ struct WineRuntime {
   let wineserver: URL
   let archiver: URL
   let direct3D9: URL?
+  let graphicsProbe: URL?
 
   static func load(root: URL, prefix: URL) throws -> WineRuntime {
     let data = try Data(contentsOf: root.appendingPathComponent("runtime.json"))
     let manifest = try JSONDecoder().decode(RuntimeManifest.self, from: data)
-    guard manifest.schemaVersion == 2, manifest.architecture == .native else {
-      throw ApplicationError(message: "This build requires a \(RuntimeArchitecture.native.rawValue) macOS runtime (manifest version 2).")
+    guard (2...3).contains(manifest.schemaVersion), manifest.architecture == .native else {
+      throw ApplicationError(message: "This build requires a \(RuntimeArchitecture.native.rawValue) macOS runtime (manifest version 2 or 3).")
     }
     let architecture = manifest.architecture
 
@@ -47,6 +49,12 @@ struct WineRuntime {
     let windowsRuntime = try containedURL(manifest.windowsRuntime, root: root)
     let direct3D9 = try manifest.direct3D9.map { try containedURL($0, root: root) }
     let vulkanLibrary = try manifest.vulkanLibrary.map { try containedURL($0, root: root) }
+    let graphicsProbe = try manifest.graphicsProbe.map { try containedURL($0, root: root) }
+
+    // Schema 3 keeps older launchers from loading a probe that relies on a host deadline.
+    guard manifest.schemaVersion == 2 || graphicsProbe != nil else {
+      throw ApplicationError(message: "Runtime manifest version 3 requires an Intel graphics probe.")
+    }
 
     // DXVK and MoltenVK form one backend; either both are present or WineD3D is used.
     guard (direct3D9 == nil) == (vulkanLibrary == nil) else {
@@ -56,6 +64,12 @@ struct WineRuntime {
       guard try BinaryArchitecture.peMachine(direct3D9) == architecture.peMachine,
         try BinaryArchitecture.containsMachO(vulkanLibrary, architecture: architecture) else {
         throw ApplicationError(message: "The Metal runtime must contain native \(architecture.rawValue) graphics libraries.")
+      }
+    }
+    if let graphicsProbe {
+      guard architecture == .x86_64, direct3D9 != nil, manifest.dxvkRequiresAppleGPU != true,
+        try BinaryArchitecture.peMachine(graphicsProbe) == architecture.peMachine else {
+        throw ApplicationError(message: "The Intel graphics probe requires an x86_64 Metal runtime.")
       }
     }
 
@@ -75,13 +89,13 @@ struct WineRuntime {
       throw ApplicationError(message: "\(windowsRuntime.lastPathComponent) must be a \(architecture.rawValue) Windows binary.")
     }
 
-    // MoltenVK exposes the robustness features required by this DXVK build on Apple GPUs.
+    // Older runtimes may require the robustness features of Apple GPUs.
     let canUseDXVK = manifest.dxvkRequiresAppleGPU != true
       || MTLCopyAllDevices().contains { $0.supportsFamily(.apple1) }
 
     return WineRuntime(
       architecture: architecture, prefix: prefix, wine: wine, wineLoader: wineLoader, wineserver: server,
-      archiver: archiver, direct3D9: canUseDXVK ? direct3D9 : nil
+      archiver: archiver, direct3D9: canUseDXVK ? direct3D9 : nil, graphicsProbe: graphicsProbe
     )
   }
 
@@ -237,8 +251,9 @@ struct WineRuntime {
 
     let binaries = wine.deletingLastPathComponent()
     env["DYLD_FALLBACK_LIBRARY_PATH"] = binaries.deletingLastPathComponent().appendingPathComponent("lib").path + ":/usr/lib"
-    // The prefix may still contain DXVK from an earlier launch.
-    env["WINEDLLOVERRIDES"] = direct3D9 == nil ? "winemenubuilder.exe=;d3d9=b" : "winemenubuilder.exe=;d3d9=n"
+    // A Wine prefix can retain DXVK's DLL across launches. Force WineD3D for
+    // prefix utilities in Intel runtimes that use a graphics probe.
+    env["WINEDLLOVERRIDES"] = "winemenubuilder.exe=;d3d9=" + (direct3D9 != nil && graphicsProbe == nil ? "n" : "b")
     env["PATH"] = binaries.path + ":" + (env["PATH"] ?? "/usr/bin:/bin")
 
     // The macOS driver supplies windows directly; no XQuartz or VNC display.
@@ -248,5 +263,47 @@ struct WineRuntime {
     env.removeValue(forKey: "HODLL64")
 
     return env
+  }
+
+  func gameEnvironment(
+    softwareRendering: Bool, log: URL, probeTimeout: DispatchTimeInterval = .seconds(10)
+  ) async throws -> [String: String] {
+    let fallback = environment
+    guard let graphicsProbe, !softwareRendering else { return fallback }
+
+    var metal = fallback
+    metal["WINEDLLOVERRIDES"] = "winemenubuilder.exe=;d3d9=n"
+    // Preserve NaNs through shader translation on the legacy D3D9 backend.
+    metal["MVK_CONFIG_FAST_MATH_ENABLED"] = metal["MVK_CONFIG_FAST_MATH_ENABLED"] ?? "0"
+
+    var probe = metal
+    probe["WINEDLLOVERRIDES"] = "winemenubuilder.exe,winedbg.exe=;d3d9=n"
+    probe["DXVK_STATE_CACHE"] = "0"
+    probe["DXVK_LOG_PATH"] = "none"
+    do {
+      try await NativeProcess.run(wine, [graphicsProbe.path], environment: probe, log: log, timeout: probeTimeout)
+    } catch {
+      try Task.checkCancellation()
+      let message = "Intel DXVK probe failed. Using WineD3D. \(error.localizedDescription)"
+      NSLog("%@", message)
+      do {
+        try NativeProcess.appendToLog(message, log: log)
+      } catch {
+        NSLog("Could not record the graphics fallback in the session log. %@", error.localizedDescription)
+      }
+      return fallback
+    }
+
+    // Keep pipeline state in the prefix so DXVK can reuse it across launches.
+    if metal["DXVK_STATE_CACHE_PATH"] == nil {
+      let cache = prefix.appendingPathComponent("drive_c/.mtgo-dxvk", isDirectory: true)
+      do {
+        try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        metal["DXVK_STATE_CACHE_PATH"] = "C:\\.mtgo-dxvk"
+      } catch {
+        NSLog("Could not prepare the DXVK state cache. %@", error.localizedDescription)
+      }
+    }
+    return metal
   }
 }

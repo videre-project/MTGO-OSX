@@ -4,16 +4,16 @@
 
 Requirements:
 
-- Apple silicon Mac with Xcode or Command Line Tools.
+- Mac with Xcode or Command Line Tools and a macOS 14 or newer SDK. The commands below build the ARM64 runtime on Apple silicon. See [Intel Testing](#intel-testing) for the Intel targets.
 - .NET 10 SDK.
-- Rosetta for Intel runtime builds, or use [Linux cross-compilation](#linux-runtime-builds).
+- Rosetta for Intel runtime builds on Apple silicon. [Linux cross-compilation](#linux-runtime-builds) can build both architectures.
 
 Run from the repository root:
 
 ```sh
 ./bazelw build //:MTGO //:runtime_arm64
 runtime_dir="$(mktemp -d)"
-tar -xJf bazel-bin/src/runtime-0.1.0-macos-arm64.tar.xz -C "$runtime_dir"
+tar -xJf bazel-bin/src/runtime-0.1.6-macos-arm64.tar.xz -C "$runtime_dir"
 MTGO_RUNTIME_ROOT="$runtime_dir" ./bazelw run //:MTGO
 ./bazelw test //tests:mtgo_startup
 ```
@@ -23,8 +23,8 @@ Set `MTGO_RUNTIME_ROOT` to an extracted archive when running a development build
 | Target | Output |
 | --- | --- |
 | `//:MTGO` | `bazel-bin/src/MTGO.app` |
-| `//:runtime_arm64` | `bazel-bin/src/runtime-0.1.0-macos-arm64.tar.xz` |
-| `//:runtime_x86_64` | `bazel-bin/src/runtime-0.1.0-macos-x86_64.tar.xz` |
+| `//:runtime_arm64` | `bazel-bin/src/runtime-0.1.6-macos-arm64.tar.xz` |
+| `//:runtime_x86_64` | `bazel-bin/src/runtime-0.1.6-macos-x86_64.tar.xz` |
 | `//:dmg` | `bazel-bin/dmg.dmg` for development. |
 
 See [macOS Compatibility](runtime.md#macos-compatibility) for OS requirements and [Releases](releases.md) for version stamping and distribution packaging.
@@ -167,7 +167,7 @@ Requirements: a logged-in macOS GUI session and internet access. Intel targets r
 | Target | Coverage |
 | --- | --- |
 | `//tests:mtgo_startup` | ARM64 runtime download, installation, activation, cached relaunch and offline reuse. |
-| `//tests:mtgo_startup_x86_64` | The same specification for Intel through Rosetta. |
+| `//tests:mtgo_startup_x86_64` | Intel startup and DXVK selection. CI runs this target through Rosetta. |
 | `//tests:launcher_startup` | Native launcher window placement and visibility. |
 | `//tests:dock_attention` | Win32 attention requests, stop requests, focus changes and native Dock drawing. |
 | `//tests:dock_attention_x86_64` | Intel attention behavior through Rosetta. |
@@ -243,15 +243,16 @@ Failed builds save completed actions under partial cache keys. Subsequent runs c
 
 ## Intel Testing
 
-For manual Intel testing on Apple silicon, build the Intel-only launcher and use the local runtime until release assets are published:
+Build the Intel-only launcher and runtime on an Intel Mac or on Apple silicon with Rosetta.
 
 ```sh
 ./bazelw build //src:MTGO_intel //:runtime_x86_64
 runtime_dir="$(mktemp -d)"
-tar -xJf bazel-bin/src/runtime-0.1.0-macos-x86_64.tar.xz -C "$runtime_dir"
+prefix_dir="$(mktemp -d)"
+tar -xJf bazel-bin/src/runtime-0.1.6-macos-x86_64.tar.xz -C "$runtime_dir"
 MTGO_RUNTIME_ROOT="$runtime_dir" \
-MTGO_PREFIX_ROOT="$HOME/Library/Application Support/MTGO-OSX/Prefixes/x86_64" \
+MTGO_PREFIX_ROOT="$prefix_dir" \
   bazel-bin/src/MTGO_intel.app/Contents/MacOS/MTGO
 ```
 
-This test bundle permits Rosetta. The universal distribution bundle requires native execution and selects its runtime accordingly. Rosetta testing does not establish compatibility with Intel GPUs.
+The universal distribution bundle requires native execution and selects its runtime accordingly. On an Intel Mac with a logged-in GUI session, run `./bazelw test //tests:mtgo_startup_x86_64` to verify DXVK across fresh, cached and offline launches.

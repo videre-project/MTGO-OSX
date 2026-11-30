@@ -48,7 +48,8 @@ def _macos_sdk_impl(ctx):
     ctx.watch(clang)
     ctx.watch(swiftc)
     ctx.watch(settings_file)
-    ctx.file("toolchain.bzl", "SWIFTC = %r\nSDK_PATH = %r\nBUILD_OS = 'darwin'\nCROSS_ROOT = ''\nHOST_ARCH = 'arm64'\n" % (swiftc, sdk_path))
+    host_arch = "arm64" if ctx.os.arch in ["aarch64", "arm64"] else "x86_64"
+    ctx.file("toolchain.bzl", "SWIFTC = %r\nSDK_PATH = %r\nBUILD_OS = 'darwin'\nCROSS_ROOT = ''\nHOST_ARCH = %r\n" % (swiftc, sdk_path, host_arch))
     ctx.file("fingerprint.txt", version + clang_version + sdk_version + sdk_path + "\n" + settings)
     ctx.file("BUILD.bazel", 'exports_files(["fingerprint.txt", "toolchain.bzl"])\n')
 

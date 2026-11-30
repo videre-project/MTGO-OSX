@@ -27,6 +27,7 @@ use_repo(
     "mtgo_sevenzip",
     "mtgo_dxvk_arm64x",
     "mtgo_dxvk_x86_64",
+    "mtgo_dxvk_x86_64_source",
     "mtgo_moltenvk",
     "mtgo_metal_patches",
     "mtgo_spirv_cross",

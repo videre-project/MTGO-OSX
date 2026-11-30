@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0] - 2026-11-30
+
+### Added
+
+- Enable Metal hardware rendering through DXVK on Intel GPUs. The launcher falls back to WineD3D if the startup graphics check fails or times out. ([#3](https://github.com/videre-project/MTGO-OSX/issues/3))
+- Build the Intel launcher and runtime on Intel Macs.
+
 ## [0.3.9] - 2026-11-25
 
 ### Changed
