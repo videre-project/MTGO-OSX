@@ -103,10 +103,16 @@
     "strip_prefix": "dxvk-macos-v3.1.1-macos.3-arm64x"
   },
   "dxvk_x86_64": {
-    "url": "https://github.com/metalsharp/DXVK-MacOS/releases/download/v3.1.1-macos.3/dxvk-macos-v3.1.1-macos.3-x86_64.tar.zst",
-    "sha256": "5b0c9ee3f672e891e033d7fd29d7da4aa8692d2ae5cf7cde48879fa149a0de3f",
-    "revision": "a7ed93c450a215fbd96f59d9f6129ef46b92de65",
-    "strip_prefix": "dxvk-macos-v3.1.1-macos.3-x86_64"
+    "url": "https://github.com/alexhohn/DXVK-macOS/releases/download/v1.10.3-metal-d3d9-1/dxvk-macOS-async-v1.10.3-metal-d3d9-1.tar.gz",
+    "sha256": "732315b198085c915842334a811c311332ca3693a629f0fbb682f68b7944bf73",
+    "revision": "91fdf8921a5ff519230cc0fe724f1c4d65ff55f1",
+    "strip_prefix": "dxvk-macOS-async-v1.10.3-metal-d3d9-1"
+  },
+  "dxvk_x86_64_source": {
+    "url": "https://github.com/alexhohn/DXVK-macOS/archive/91fdf8921a5ff519230cc0fe724f1c4d65ff55f1.tar.gz",
+    "sha256": "c77df2ea94ab2756c2ca1bd9c586a4f2d0934bec5bc8888bc21f0bf1ed9bddb3",
+    "revision": "91fdf8921a5ff519230cc0fe724f1c4d65ff55f1",
+    "strip_prefix": "DXVK-macOS-91fdf8921a5ff519230cc0fe724f1c4d65ff55f1"
   },
   "llvm_mingw_linux_arm64": {
     "url": "https://github.com/mstorsjo/llvm-mingw/releases/download/20261104/llvm-mingw-20261104-ucrt-ubuntu-22.04-aarch64.tar.xz",

@@ -16,6 +16,7 @@ enum PreparationTests {
         try await componentsReportInstalledFiles(in: root, architecture: architecture)
       }
       try readOnlyGraphicsLibraryReplacesExistingMetadata(in: root)
+      try await intelGraphicsSelectsDXVKOnlyAfterAProbe(in: root)
       try await failedComponentsDoNotReportCompletion(in: root)
       try await UserDataTests.run(in: root)
       print("PASS: Framework component progress follows installed files on ARM64 and Intel; failed components do not advance it.")
@@ -84,7 +85,7 @@ enum PreparationTests {
 
     let runtime = WineRuntime(
       architecture: .native, prefix: prefix, wine: root, wineLoader: root,
-      wineserver: root, archiver: root, direct3D9: source
+      wineserver: root, archiver: root, direct3D9: source, graphicsProbe: nil
     )
     try runtime.prepareGraphics()
     try require(try Data(contentsOf: destination) == Data("Packaged DXVK".utf8),
@@ -102,6 +103,94 @@ enum PreparationTests {
     try require(try files.contentsOfDirectory(atPath: system32.path) == ["d3d9.dll"],
       "Graphics preparation must remove temporary replacement files")
     print("PASS: read-only graphics libraries replace existing DLL metadata and are reused unchanged.")
+  }
+
+  private static func intelGraphicsSelectsDXVKOnlyAfterAProbe(in root: URL) async throws {
+    let wine = root.appendingPathComponent("probe-wine")
+    try """
+      #!/bin/sh
+      test "$WINEDLLOVERRIDES" = 'winemenubuilder.exe,winedbg.exe=;d3d9=n' || exit 1
+      test "$DXVK_STATE_CACHE" = 0 || exit 1
+      if [ "${1##*/}" = 'hang.exe' ]; then
+        trap '' TERM
+        printf '%s\\n' "$$"
+        exec /bin/sleep 30
+      fi
+      test "${1##*/}" = 'pass.exe'
+      """.write(to: wine, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: wine.path)
+
+    let prefix = root.appendingPathComponent("intel-graphics-prefix")
+    func runtime(probe: String) -> WineRuntime {
+      WineRuntime(
+        architecture: .x86_64, prefix: prefix, wine: wine, wineLoader: wine, wineserver: wine,
+        archiver: wine, direct3D9: root.appendingPathComponent("d3d9.dll"), graphicsProbe: root.appendingPathComponent(probe)
+      )
+    }
+
+    func probePID(in log: URL) -> Int32? {
+      guard let contents = try? String(contentsOf: log, encoding: .utf8),
+        let firstLine = contents.split(separator: "\n").first,
+        let pid = Int32(firstLine), pid > 0 else { return nil }
+      return pid
+    }
+
+    let softwareLog = root.appendingPathComponent("software.log")
+    let software = try await runtime(probe: "pass.exe").gameEnvironment(softwareRendering: true, log: softwareLog)
+    try require(software["WINEDLLOVERRIDES"] == "winemenubuilder.exe=;d3d9=b"
+      && !FileManager.default.fileExists(atPath: softwareLog.path), "Software rendering must skip the Intel probe")
+
+    let log = root.appendingPathComponent("probe.log")
+    try "Previous output\n".write(to: log, atomically: true, encoding: .utf8)
+    let fallback = try await runtime(probe: "fail.exe").gameEnvironment(softwareRendering: false, log: log)
+    try require(fallback["WINEDLLOVERRIDES"] == "winemenubuilder.exe=;d3d9=b", "A failed probe must force WineD3D")
+    let failureLog = try String(contentsOf: log, encoding: .utf8)
+    try require(failureLog.hasPrefix("Previous output\n") && failureLog.contains("Using WineD3D. probe-wine exited with status 1"),
+      "The session log must preserve existing output and include the fallback reason")
+
+    let timeoutLog = root.appendingPathComponent("timed-out-probe.log")
+    let start = ProcessInfo.processInfo.systemUptime
+    let timedOut = try await runtime(probe: "hang.exe")
+      .gameEnvironment(softwareRendering: false, log: timeoutLog, probeTimeout: .seconds(1))
+    try require(timedOut["WINEDLLOVERRIDES"] == "winemenubuilder.exe=;d3d9=b"
+      && ProcessInfo.processInfo.systemUptime - start < 10, "A stalled native process must fall back at the host deadline")
+    guard let pid = probePID(in: timeoutLog) else { throw failure("The stalled probe must record its process ID") }
+    try require(kill(pid, 0) == -1 && errno == ESRCH, "The timed-out native probe must be gone before fallback")
+    try require(try String(contentsOf: timeoutLog, encoding: .utf8).contains("Using WineD3D. probe-wine timed out"),
+      "The session log must identify a timeout as the fallback reason")
+
+    let cancelledLog = root.appendingPathComponent("cancelled-probe.log")
+    let probeTask = Task {
+      try await runtime(probe: "hang.exe").gameEnvironment(softwareRendering: false, log: cancelledLog)
+    }
+    defer { probeTask.cancel() }
+    let launchDeadline = ProcessInfo.processInfo.systemUptime + 5
+    while probePID(in: cancelledLog) == nil && ProcessInfo.processInfo.systemUptime < launchDeadline {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    guard let cancelledPID = probePID(in: cancelledLog) else { throw failure("The probe must start before cancellation") }
+    let cancelStart = ProcessInfo.processInfo.systemUptime
+    probeTask.cancel()
+    do {
+      _ = try await probeTask.value
+      throw failure("Cancelling the probe must cancel the launch")
+    } catch is CancellationError {}
+    try require(ProcessInfo.processInfo.systemUptime - cancelStart < 5,
+      "Cancellation must complete before the host deadline")
+    try require(kill(cancelledPID, 0) == -1 && errno == ESRCH, "The cancelled native probe must be gone before launch stops")
+    try require(try !String(contentsOf: cancelledLog, encoding: .utf8).contains("Using WineD3D"),
+      "Cancellation must not log a graphics fallback")
+
+    let successStart = ProcessInfo.processInfo.systemUptime
+    let metal = try await runtime(probe: "pass.exe").gameEnvironment(softwareRendering: false, log: log)
+    try require(metal["WINEDLLOVERRIDES"] == "winemenubuilder.exe=;d3d9=n"
+      && ProcessInfo.processInfo.systemUptime - successStart < 5, "A successful probe must enable DXVK before the host deadline")
+    if ProcessInfo.processInfo.environment["DXVK_STATE_CACHE_PATH"] == nil {
+      try require(metal["DXVK_STATE_CACHE_PATH"] == "C:\\.mtgo-dxvk"
+        && FileManager.default.fileExists(atPath: prefix.appendingPathComponent("drive_c/.mtgo-dxvk").path),
+        "DXVK pipeline state should persist inside the active prefix")
+    }
+    print("PASS: Intel probes select DXVK on success, record fallback reasons, and reap stalled or cancelled children.")
   }
 
   private static func writeComponent(_ name: String, in directory: URL, architecture: RuntimeArchitecture) throws {

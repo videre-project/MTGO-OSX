@@ -233,6 +233,7 @@ final class LauncherSession: ObservableObject {
       }
       try await installer.installIfNeeded(bootstrapRegistry: registry)
       try Task.checkCancellation()
+      let gameEnvironment = try await runtime.gameEnvironment(softwareRendering: softwareRendering, log: log)
 
       resetProgress()
       state = .launching(nil)
@@ -242,7 +243,7 @@ final class LauncherSession: ObservableObject {
       // Without a manifest, let the SDK perform its normal ClickOnce update check.
       var arguments = [launcher.path, "--progress-json", "--start-and-wait"]
       if let latest = await manifest { arguments += ["--expected-version", latest.version] }
-      try await NativeProcess.run(runtime.wine, arguments, environment: runtime.environment, log: log) {
+      try await NativeProcess.run(runtime.wine, arguments, environment: gameEnvironment, log: log) {
         self.receiveProgress($0)
       }
 

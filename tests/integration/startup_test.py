@@ -268,8 +268,12 @@ class MTGORuntimeTests(unittest.TestCase):
         installed = self.runtime.prefix / "drive_c/windows/system32/d3d9.dll"
         self.assertTrue(packaged.is_file(), "The default runtime must include DXVK D3D9")
         self.assertEqual(installed.read_bytes(), packaged.read_bytes())
-        self.assertIn("DXVK:", client.log_text)
-        self.assertRegex(client.log_text, r"Driver\s+: MoltenVK")
+        if self.runtime.architecture == "x86_64":
+            # The probe also logs a DXVK banner. Match the game's banner to verify its backend.
+            self.assertRegex(client.log_text, r"Game: MTGO\.exe\s+info:\s+DXVK: v1\.10\.3")
+        else:
+            self.assertIn("DXVK:", client.log_text)
+            self.assertRegex(client.log_text, r"Driver\s+: MoltenVK")
 
     def assert_original_splash_is_suppressed(self, client):
         suppressed = set(re.findall(r'deferring native window (\S+) title [^\n]*KickerWindow', client.log_text))

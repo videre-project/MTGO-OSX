@@ -2,6 +2,8 @@ load("//third_party:prebuilt.bzl", "prebuilt_library")
 
 package(default_visibility = ["//visibility:public"])
 
+exports_files(["IntelGraphicsProbe.c"])
+
 prebuilt_library(
     name = "d3d9",
     binary = "@mtgo_dxvk_arm64x//:x86_64-windows/d3d9.dll",
@@ -11,7 +13,7 @@ prebuilt_library(
 
 prebuilt_library(
     name = "d3d9_x86_64",
-    binary = "@mtgo_dxvk_x86_64//:x86_64-windows/d3d9.dll",
+    binary = "@mtgo_dxvk_x86_64//:x64/d3d9.dll",
     provenance = "@mtgo_dxvk_x86_64//:source.json",
-    licenses = ["@mtgo_dxvk_x86_64//:LICENSE", "@mtgo_dxvk_x86_64//:LICENSE.dxbc-spirv"],
+    licenses = ["@mtgo_dxvk_x86_64_source//:LICENSE"],
 )

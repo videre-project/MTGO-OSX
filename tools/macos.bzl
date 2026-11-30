@@ -253,6 +253,18 @@ def _runtime_bundle_impl(ctx):
             "%s/prefix/bin/llvm-strip --strip-all %s/lib/dxvk/d3d9.dll" % (_quote(llvm_mingw.path), _quote(resources)),
             "/usr/bin/python3 %s %s/Licenses %s/Licenses" % (_quote(ctx.file._copy_tree.path), _quote(d3d9.path), _quote(bundle.path)),
         ])
+    if ctx.file.graphics_probe:
+        if ctx.attr.architecture != "x86_64" or not ctx.attr.d3d9:
+            fail("The Intel graphics probe requires an x86_64 DXVK runtime.")
+        inputs.append(ctx.file.graphics_probe)
+        compiler = llvm_mingw.path + "/prefix/bin/x86_64-w64-mingw32-clang"
+        commands.append(
+            "%s -Os -Wall -Wextra -Werror -nostdlib -Wl,--entry,mainCRTStartup -Wl,--subsystem,console %s -lkernel32 -luser32 -o %s" % (
+                _quote(compiler),
+                _quote(ctx.file.graphics_probe.path),
+                _quote(resources + "/lib/dxvk/IntelGraphicsProbe.exe"),
+            ),
+        )
     commands.extend([
         "/usr/bin/python3 %s %s %s" % (_quote(ctx.file._sign_runtime.path), _quote(app), _quote(ctx.attr.architecture)),
         "/usr/bin/codesign --force --sign - --timestamp=none %s" % _quote(app),
@@ -282,6 +294,7 @@ runtime_bundle = rule(
         "sevenzip": attr.label(mandatory = True, providers = [NativeBuildInfo]),
         "_llvm_mingw": attr.label(default = "//third_party/llvm_mingw:llvm_mingw", providers = [NativeBuildInfo]),
         "d3d9": attr.label(providers = [NativeBuildInfo]),
+        "graphics_probe": attr.label(allow_single_file = [".c"]),
         "manifest": attr.label(mandatory = True, allow_single_file = [".json"]),
         "infoplist": attr.label(mandatory = True, allow_single_file = [".plist"]),
         "icon": attr.label(mandatory = True, allow_single_file = [".icns"]),
