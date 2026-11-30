@@ -4,7 +4,7 @@ Uses Apple's installed Swift compiler and SDK, tracking their fingerprints in
 build inputs. Compilation, signing and disk image creation run on the Mac host.
 """
 
-load("@macos_sdk//:toolchain.bzl", "SDK_PATH", "SWIFTC")
+load("@macos_sdk//:toolchain.bzl", "HOST_ARCH", "SDK_PATH", "SWIFTC")
 load("//third_party:native.bzl", "NativeBuildInfo")
 
 MacOSApplicationInfo = provider(fields = ["bundle"])
@@ -192,7 +192,7 @@ macos_dmg = rule(
 
 def _macos_tool_impl(ctx):
     binary = ctx.outputs.executable
-    _compile_swift(ctx, binary)
+    _compile_swift(ctx, binary, HOST_ARCH)
     return [DefaultInfo(executable = binary)]
 
 macos_tool = rule(

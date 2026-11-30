@@ -121,7 +121,15 @@
  		const char* name = getMTLDevice().name.UTF8String;
 --- a/MoltenVK/MoltenVK/Commands/MVKCmdPipeline.mm
 +++ b/MoltenVK/MoltenVK/Commands/MVKCmdPipeline.mm
-@@ -324,6 +324,7 @@
+@@ -22,6 +22,7 @@
+ #include "MVKImage.h"
+ #include "MVKBuffer.h"
+ #include "MVKPipeline.h"
++#include <array>
+ #include "MVKAccelerationStructure.h"
+ #include "MVKFoundation.h"
+ #include "mvk_datatypes.hpp"
+@@ -324,6 +325,7 @@
  // The frame between the last one interpolated and the color image, with MetalFX keeping the last frame itself
  // (requiresPrevColorTexture, macOS 27). Ordered as the scales are, through the interpolator's fence.
  void MVKCmdMetalFXScale::encodeFrameInterpolation(MVKCommandEncoder* cmdEncoder) {
@@ -129,7 +137,7 @@
  	if (@available(macOS 27.0, iOS 27.0, *)) {
  		@autoreleasepool {
  			std::array<MTLPixelFormat, VK_METALFX_IMAGE_COUNT_MVK> formats;
-@@ -411,6 +412,7 @@
+@@ -411,6 +413,7 @@
  			cmdEncoder->endCurrentMetalEncoding();
  		}
  	}
@@ -137,7 +145,7 @@
  }
  
  void MVKCmdMetalFXScale::encode(MVKCommandEncoder* cmdEncoder) {
-@@ -476,10 +478,14 @@
+@@ -476,10 +479,14 @@
  				desc.inputContentPropertiesEnabled = YES;
  				desc.inputContentMinScale = 1.0f;
  				desc.inputContentMaxScale = 3.0f;
@@ -153,7 +161,7 @@
  				MTLFXTemporalDenoisedScalerDescriptor* desc = [MTLFXTemporalDenoisedScalerDescriptor new];
  				desc.colorTextureFormat = formats[VK_METALFX_IMAGE_COLOR_MVK];
  				desc.depthTextureFormat = formats[VK_METALFX_IMAGE_DEPTH_MVK];
-@@ -502,6 +508,7 @@
+@@ -502,6 +509,7 @@
  				made = [desc newTemporalDenoisedScalerWithDevice: mtlDevice];
  				[desc release];
  			}
@@ -161,7 +169,7 @@
  			if (made) {
  				MVKLogInfo("MetalFX: %s upscaling %lux%lu to %lux%lu.", scalerType == VK_METALFX_SCALER_TYPE_TEMPORAL_MVK ? "temporal" : "denoised",
  						   (unsigned long)color.width, (unsigned long)color.height, (unsigned long)output.width, (unsigned long)output.height);
-@@ -555,7 +562,9 @@
+@@ -555,7 +563,9 @@
  			temporal.jitterOffsetY = _info.jitterOffsetY;
  			temporal.preExposure = preExposure;
  			[temporal encodeToCommandBuffer: mtlCmdBuff];

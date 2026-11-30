@@ -111,8 +111,10 @@ def wheel_tools(sources, prefix):
 
 
 def build(args):
-    cross_compile = platform.system() == "Linux"
-    if not cross_compile and (platform.system() != "Darwin" or platform.machine() != args.architecture):
+    system = platform.system()
+    cross_compile = system == "Linux"
+    compiles_native_code = args.kind not in ("archive", "wheel-tools")
+    if compiles_native_code and not cross_compile and (system != "Darwin" or platform.machine() != args.architecture):
         raise RuntimeError("Run on the requested macOS architecture, or use OSXCross on Linux.")
     output = Path(args.output).resolve()
     output.mkdir(parents=True, exist_ok=True)
