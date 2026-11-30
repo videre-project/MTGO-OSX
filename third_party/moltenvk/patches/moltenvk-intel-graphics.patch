@@ -1,0 +1,37 @@
+--- a/MoltenVK/MoltenVK/GPUObjects/MVKDevice.mm
++++ b/MoltenVK/MoltenVK/GPUObjects/MVKDevice.mm
+@@ -2974,10 +2974,9 @@
+ 		_metalFeatures.argumentBuffersTier >= MTLArgumentBuffersTier2 &&
+ 		_metalFeatures.mslVersion >= SPIRV_CROSS_NAMESPACE::CompilerMSL::Options::make_msl_version(3, 0);
+ 
+-	// Metal argument buffer support for descriptor sets is supported on macOS 11.0 or later,
+-	// or on older versions of macOS using an Intel GPU, or on iOS & tvOS 16.0 or later (Metal 3).
+-	_metalFeatures.descriptorSetArgumentBuffers = (mvkOSVersionIsAtLeast(11.0, 16.0, 1.0) ||
+-													_properties.vendorID == kIntelVendorId);
++	// Use direct Metal bindings on Intel GPUs. DXVK's D3D9 path fits within
++	// the direct binding limits.
++	_metalFeatures.descriptorSetArgumentBuffers = !isIntelGPU() && mvkOSVersionIsAtLeast(11.0, 16.0, 1.0);
+ 
+ 	// Argument encoders are not needed if Metal 3 plus Tier 2 argument buffers.
+ 	_metalFeatures.needsArgumentBufferEncoders = !(mvkOSVersionIsAtLeast(13.0, 16.0, 1.0) &&
+@@ -4079,6 +4078,10 @@
+ 
+ 	// Default to single queue if other options unavailable.
+ 	_vkSemaphoreStyle = MVKSemaphoreStyleSingleQueue;
++
++	// DXVK D3D9 can use one graphics queue. Keep Intel submissions in order
++	// without inserting Metal event waits between command buffers.
++	if (isIntelGPU()) { return; }
+ 
+ 	switch (getMVKConfig().semaphoreSupportStyle) {
+ 		case MVK_CONFIG_VK_SEMAPHORE_SUPPORT_STYLE_METAL_EVENTS_WHERE_SAFE: {
+@@ -6436,7 +6439,8 @@
+ 
+ // The archive is per OS build and GPU as well: Metal refuses one another compiler or GPU made.
+ void MVKDevice::initBinaryArchive(const std::string& basePath) {
+-	if ( !mvkGetEnvVarNumber("MVK_CONFIG_BINARY_ARCHIVE", 1) ) { return; }
++	// The Intel Metal driver can fail to link cached render pipelines.
++	if ( _physicalDevice->isIntelGPU() || !mvkGetEnvVarNumber("MVK_CONFIG_BINARY_ARCHIVE", 1) ) { return; }
+ 	_binaryArchiveQueue = dispatch_queue_create("MoltenVK binary archive", DISPATCH_QUEUE_SERIAL);
+ 	char build[64] = {};
+ 	size_t size = sizeof(build) - 1;
