@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.1] - 2026-12-05
+
+### Fixed
+
+- Restore keyboard focus to MTGO dialogs such as the 2FA prompt when switching back to the app. ([#5](https://github.com/videre-project/MTGO-OSX/issues/5))
+
 ## [0.4.0] - 2026-11-30
 
 ### Added

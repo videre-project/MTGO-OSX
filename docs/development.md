@@ -13,7 +13,7 @@ Run from the repository root:
 ```sh
 ./bazelw build //:MTGO //:runtime_arm64
 runtime_dir="$(mktemp -d)"
-tar -xJf bazel-bin/src/runtime-0.1.6-macos-arm64.tar.xz -C "$runtime_dir"
+tar -xJf bazel-bin/src/runtime-0.1.7-macos-arm64.tar.xz -C "$runtime_dir"
 MTGO_RUNTIME_ROOT="$runtime_dir" ./bazelw run //:MTGO
 ./bazelw test //tests:mtgo_startup
 ```
@@ -23,8 +23,8 @@ Set `MTGO_RUNTIME_ROOT` to an extracted archive when running a development build
 | Target | Output |
 | --- | --- |
 | `//:MTGO` | `bazel-bin/src/MTGO.app` |
-| `//:runtime_arm64` | `bazel-bin/src/runtime-0.1.6-macos-arm64.tar.xz` |
-| `//:runtime_x86_64` | `bazel-bin/src/runtime-0.1.6-macos-x86_64.tar.xz` |
+| `//:runtime_arm64` | `bazel-bin/src/runtime-0.1.7-macos-arm64.tar.xz` |
+| `//:runtime_x86_64` | `bazel-bin/src/runtime-0.1.7-macos-x86_64.tar.xz` |
 | `//:dmg` | `bazel-bin/dmg.dmg` for development. |
 
 See [macOS Compatibility](runtime.md#macos-compatibility) for OS requirements and [Releases](releases.md) for version stamping and distribution packaging.
@@ -249,7 +249,7 @@ Build the Intel-only launcher and runtime on an Intel Mac or on Apple silicon wi
 ./bazelw build //src:MTGO_intel //:runtime_x86_64
 runtime_dir="$(mktemp -d)"
 prefix_dir="$(mktemp -d)"
-tar -xJf bazel-bin/src/runtime-0.1.6-macos-x86_64.tar.xz -C "$runtime_dir"
+tar -xJf bazel-bin/src/runtime-0.1.7-macos-x86_64.tar.xz -C "$runtime_dir"
 MTGO_RUNTIME_ROOT="$runtime_dir" \
 MTGO_PREFIX_ROOT="$prefix_dir" \
   bazel-bin/src/MTGO_intel.app/Contents/MacOS/MTGO

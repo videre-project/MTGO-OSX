@@ -211,29 +211,39 @@
          }
      }
  
-@@ -2358,6 +2358,21 @@
+@@ -2358,6 +2358,31 @@
          NSNumber* displayID;
          NSDictionary* modesToRealize = [latentDisplayModes autorelease];
  
 +        /* Accessory windows keep the previous regular app's menu bar. Let the
 +           native owner install its menus, then yield focus back to this window. */
 +        if (self.dockOwner && !self.dockOwner.terminated && windows_process_name &&
-+            [(NSString*)windows_process_name caseInsensitiveCompare:@"MTGO.exe"] == NSOrderedSame &&
-+            [NSWorkspace sharedWorkspace].menuBarOwningApplication.processIdentifier != self.dockOwner.processIdentifier)
++            [(NSString*)windows_process_name caseInsensitiveCompare:@"MTGO.exe"] == NSOrderedSame)
 +        {
-+            if ([NSApp respondsToSelector:@selector(yieldActivationToApplication:)])
-+                [NSApp yieldActivationToApplication:self.dockOwner];
-+            [[NSDistributedNotificationCenter defaultCenter] postNotificationName:WineAppDockProxyActivated
-+                                                                          object:[@(self.dockOwner.processIdentifier) stringValue]
-+                                                                        userInfo:@{@"pid": @(getpid()),
-+                                                                                   @"processName": (NSString*)windows_process_name}
-+                                                              deliverImmediately:YES];
++            if ([NSWorkspace sharedWorkspace].menuBarOwningApplication.processIdentifier != self.dockOwner.processIdentifier)
++            {
++                if ([NSApp respondsToSelector:@selector(yieldActivationToApplication:)])
++                    [NSApp yieldActivationToApplication:self.dockOwner];
++                [[NSDistributedNotificationCenter defaultCenter] postNotificationName:WineAppDockProxyActivated
++                                                                              object:[@(self.dockOwner.processIdentifier) stringValue]
++                                                                            userInfo:@{@"pid": @(getpid()),
++                                                                                       @"processName": (NSString*)windows_process_name}
++                                                                  deliverImmediately:YES];
++            }
++            else
++            {
++                /* Wine gives focus to its desktop on deactivation. AppKit can keep
++                   the same key window through the handoff without notifying Wine. */
++                WineWindow* window = (WineWindow*)[NSApp keyWindow];
++                if ([window isKindOfClass:[WineWindow class]] && [window isVisible] && [window canBecomeKeyWindow])
++                    [self windowGotFocus:window];
++            }
 +        }
 +
          latentDisplayModes = [[NSMutableDictionary alloc] init];
          for (displayID in modesToRealize)
          {
-@@ -2758,3 +2827,21 @@
+@@ -2758,3 +2837,21 @@
  
      return ret;
  }
