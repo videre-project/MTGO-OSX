@@ -1,0 +1,54 @@
+Hide and restore the Wine accessory windows with their native Dock owner.
+
+--- a/dlls/winemac.drv/cocoa_app.m
++++ b/dlls/winemac.drv/cocoa_app.m
+@@ -37,6 +37,7 @@
+ static NSString* const WineAppDockProxyActivated = @"WineAppDockProxyActivated";
+ static NSString* const WineAppDockProxyWindowClosed = @"WineAppDockProxyWindowClosed";
+ static NSString* const WineAppDockProxyAttention = @"WineAppDockProxyAttention";
++static NSString* const WineAppDockProxyHide = @"WineAppDockProxyHide";
+ static NSString* const WineAppDockProxyActivate = @"WineAppDockProxyActivate";
+ static NSString* const WineAppDockProxyWindowAction = @"WineAppDockProxyWindowAction";
+
+@@ -323,10 +324,12 @@
+         NSWindow* window = [NSApp keyWindow] ?: [NSApp mainWindow];
+
+         if (![owner isKindOfClass:[NSNumber class]] || owner.intValue != self.dockOwner.processIdentifier ||
+-            ![action isKindOfClass:[NSString class]] || ![window isKindOfClass:[WineWindow class]])
+-            return;
+-
+-        [(WineWindow*)window requestWindowAction:action];
++            ![action isKindOfClass:[NSString class]]) return;
++
++        /* The accessory process can have visible windows even when none is key. */
++        if ([action isEqualToString:@"hide"]) [NSApp hide:nil];
++        else if ([action isEqualToString:@"unhide"]) [NSApp unhideWithoutActivation];
++        else if ([window isKindOfClass:[WineWindow class]]) [(WineWindow*)window requestWindowAction:action];
+     }
+
+     - (void) activateFromDock:(NSNotification*)notification
+@@ -1976,6 +1979,24 @@
+         }
+         else if (type == NSEventTypeKeyDown)
+         {
++            /* Wine has keyboard focus while the launcher owns the Hide menu item. */
++            NSEventModifierFlags modifiers = NSEventModifierFlagCommand | NSEventModifierFlagShift |
++                                             NSEventModifierFlagOption | NSEventModifierFlagControl | NSEventModifierFlagFunction;
++            if ((anEvent.modifierFlags & modifiers) == NSEventModifierFlagCommand &&
++                [anEvent.charactersIgnoringModifiers.lowercaseString isEqualToString:@"h"] &&
++                self.dockOwner && !self.dockOwner.terminated && windows_process_name &&
++                [(NSString*)windows_process_name caseInsensitiveCompare:@"MTGO.exe"] == NSOrderedSame &&
++                [[NSApp keyWindow] isKindOfClass:[WineWindow class]])
++            {
++                if (!anEvent.isARepeat)
++                    [[NSDistributedNotificationCenter defaultCenter] postNotificationName:WineAppDockProxyHide
++                                                                                  object:[@(self.dockOwner.processIdentifier) stringValue]
++                                                                                userInfo:@{@"pid": @(getpid()),
++                                                                                           @"processName": (NSString*)windows_process_name}
++                                                                      deliverImmediately:YES];
++                return YES;
++            }
++
+             // -[NSApplication sendEvent:] seems to consume presses of the Help
+             // key (Insert key on PC keyboards), so we have to bypass it and
+             // send the event directly to the window.

@@ -99,7 +99,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     applicationMenu.addItem(servicesItem)
     application.servicesMenu = services
     applicationMenu.addItem(.separator())
-    applicationMenu.addItem(withTitle: "Hide MTGO", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+    applicationMenu.addItem(
+      withTitle: "Hide MTGO", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"
+    ).target = application
     let hideOthers = applicationMenu.addItem(
       withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h"
     )
@@ -342,7 +344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
   private func activateGame() {
     let application = NSApplication.shared
-    guard session.isRunning, !pendingTermination,
+    guard session.isRunning, !pendingTermination, !application.isHidden,
       !application.windows.contains(where: { $0.isVisible }) else { return }
 
     // Reactivating the launcher here can loop through applicationDidBecomeActive.
@@ -365,6 +367,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
   }
 
   func applicationDidUnhide(_ notification: Notification) {
+    dock.unhide()
     activateGameIfReady()
   }
 

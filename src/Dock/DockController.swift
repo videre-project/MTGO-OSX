@@ -4,12 +4,13 @@ import AppKit
 @MainActor
 final class DockController {
   enum WindowAction: String {
-    case close, minimize, zoom
+    case close, minimize, zoom, hide, unhide
   }
 
   private static let ready = Notification.Name("WineAppDockProxyReady")
   private static let activated = Notification.Name("WineAppDockProxyActivated")
   private static let closed = Notification.Name("WineAppDockProxyWindowClosed")
+  private static let hideRequested = Notification.Name("WineAppDockProxyHide")
   private static let attentionRequested = Notification.Name("WineAppDockProxyAttention")
   private static let activate = Notification.Name("WineAppDockProxyActivate")
   private static let windowAction = Notification.Name("WineAppDockProxyWindowAction")
@@ -41,7 +42,7 @@ final class DockController {
     self.didCloseWindow = didCloseWindow
 
     // Scope notifications to this launcher; multiple prefixes can run independently.
-    for name in [Self.ready, Self.activated, Self.closed, Self.attentionRequested] {
+    for name in [Self.ready, Self.activated, Self.closed, Self.hideRequested, Self.attentionRequested] {
       let registration = DistributedNotificationCenter.default().addObserver(
         forName: name,
         object: String(ProcessInfo.processInfo.processIdentifier),
@@ -60,6 +61,10 @@ final class DockController {
             self?.takeMenuOwnership(pid: pid)
           } else if name == Self.closed {
             self?.windowClosed(pid: pid)
+          } else if name == Self.hideRequested {
+            guard let game = self?.application, game.processIdentifier == pid, !game.isTerminated,
+              NSWorkspace.shared.frontmostApplication == game else { return }
+            NSApplication.shared.hide(nil)
           } else if let flags {
             self?.updateAttention(pid: pid, flags: flags)
           }
@@ -121,7 +126,8 @@ final class DockController {
   }
 
   private func takeMenuOwnership(pid: pid_t) {
-    guard let application, application.processIdentifier == pid, !application.isTerminated,
+    guard !NSApplication.shared.isHidden, let application,
+      application.processIdentifier == pid, !application.isTerminated,
       NSWorkspace.shared.menuBarOwningApplication?.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
 
     // A game-window click must update the menu bar before returning focus to Wine.
@@ -138,7 +144,12 @@ final class DockController {
   }
 
   func hide() {
-    application?.hide()
+    returningFocusToGame = false
+    performWindowAction(.hide)
+  }
+
+  func unhide() {
+    performWindowAction(.unhide)
   }
 
   func detach() {

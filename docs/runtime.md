@@ -114,6 +114,7 @@ Implementation: [DockController.swift](../src/Dock/DockController.swift) and [Wi
 | Activation | Restore minimized game windows even when Wine is already active. |
 | Close, Minimize and Zoom | Forward a fixed command set to Wine when the game has focus; native windows use AppKit actions. |
 | Menu-bar focus | Activate the native launcher, then return focus to Wine after AppKit confirms activation. Check current activation state to prevent loops. |
+| Hide MTGO and Command-H | Hide the Wine windows with the launcher. Restoring the launcher reveals the game without taking focus from Settings. |
 
 Wine verifies the owner PID before applying commands to a key or main window. Runtime installation requires Dock protocol 5 for these notifications and commands.
 
