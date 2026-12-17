@@ -357,7 +357,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
   func applicationDidBecomeActive(_ notification: Notification) {
     dock.clearAttention()
-    dock.finishActivation()
+    // Command-Tab activates the Dock owner without sending a reopen event.
+    guard !dock.finishActivation(), !pendingTermination else { return }
+
+    if gamePresented {
+      activateGameIfReady()
+    } else if launcher.window?.isVisible == true {
+      // Raise the borderless progress window without putting it above Settings.
+      NSApplication.shared.arrangeInFront(nil)
+    }
   }
 
   func applicationDidHide(_ notification: Notification) {
