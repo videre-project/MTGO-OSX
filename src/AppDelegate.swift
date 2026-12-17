@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     },
     didCloseWindow: { [weak self] in self?.session.mainWindowClosed() }
   )
+  private var confirmingQuit = false
   private var pendingTermination = false
   private var gamePresented = false
   private var reopenAfterExit = false
@@ -106,7 +107,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     hideOthers.keyEquivalentModifierMask = [.command, .option]
     applicationMenu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
     applicationMenu.addItem(.separator())
-    applicationMenu.addItem(withTitle: "Quit MTGO", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    applicationMenu.addItem(
+      withTitle: "Quit MTGO", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"
+    ).target = application
 
     let fileMenu = submenu("File")
     fileMenu.addItem(withTitle: "Close Window", action: #selector(performClose(_:)), keyEquivalent: "w").target = self
@@ -229,14 +232,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
       gamePresented = false
     }
 
-    // Complete AppKit's deferred quit only after session cleanup has finished.
+    // Let the normal run loop deliver session cleanup before asking AppKit to quit.
     if pendingTermination {
       if case .stopFailed = state {
         pendingTermination = false
-        NSApplication.shared.reply(toApplicationShouldTerminate: false)
         launcher.show()
       } else if !state.isBusy {
-        NSApplication.shared.reply(toApplicationShouldTerminate: true)
+        NSApplication.shared.terminate(nil)
       }
       return
     }
@@ -341,6 +343,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
   }
 
   private func activateGame() {
+    guard !confirmingQuit else { return }
     let application = NSApplication.shared
     guard session.isRunning, !pendingTermination,
       !application.windows.contains(where: { $0.isVisible }) else { return }
@@ -356,6 +359,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
   }
 
   func applicationDidBecomeActive(_ notification: Notification) {
+    guard !confirmingQuit else { return }
     dock.clearAttention()
     dock.finishActivation()
   }
@@ -393,21 +397,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
       reopenAfterExit = false
       hideClosingSession()
       pendingTermination = true
-      return .terminateLater
+      return .terminateCancel
     }
 
-    if pendingTermination { return .terminateLater }
+    if pendingTermination || confirmingQuit { return .terminateCancel }
 
+    // The game may own keyboard focus when Quit arrives. Keep it on the native alert.
+    confirmingQuit = true
+    sender.activate(ignoringOtherApps: true)
     let alert = NSAlert()
     alert.messageText = "Stop MTGO and quit?"
     alert.informativeText = "MTGO will close, and any installation in progress will stop."
     alert.addButton(withTitle: "Stop and Quit")
     alert.addButton(withTitle: "Cancel")
 
-    guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+    let response = alert.runModal()
+    confirmingQuit = false
+    guard response == .alertFirstButtonReturn else {
+      activateGameIfReady()
+      return .terminateCancel
+    }
 
+    // terminateLater spins a modal loop that can block the main-actor shutdown task.
     pendingTermination = true
     session.stop()
-    return .terminateLater
+    return .terminateCancel
   }
 }
