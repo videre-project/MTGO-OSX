@@ -7,6 +7,12 @@ final class DockController {
     case close, minimize, zoom
   }
 
+  enum AppCommand: String {
+    case quit, settings, showGame
+  }
+
+  var handleCommand: ((AppCommand) -> Void)?
+
   private static let ready = Notification.Name("WineAppDockProxyReady")
   private static let activated = Notification.Name("WineAppDockProxyActivated")
   private static let closed = Notification.Name("WineAppDockProxyWindowClosed")
@@ -67,6 +73,24 @@ final class DockController {
       }
       registrations.append(registration)
     }
+
+    // Only accept menu commands from the foreground game registered for this session.
+    let commandRegistration = DistributedNotificationCenter.default().addObserver(
+      forName: Notification.Name("WineAppDockProxyCommand"),
+      object: String(ProcessInfo.processInfo.processIdentifier),
+      queue: .main
+    ) { [weak self] notification in
+      guard let pid = (notification.userInfo?["pid"] as? NSNumber)?.int32Value,
+        let value = notification.userInfo?["command"] as? String,
+        let command = AppCommand(rawValue: value) else { return }
+
+      Task { @MainActor [weak self] in
+        guard let self, let game = self.application, game.processIdentifier == pid,
+          !game.isTerminated, NSWorkspace.shared.frontmostApplication == game else { return }
+        self.handleCommand?(command)
+      }
+    }
+    registrations.append(commandRegistration)
   }
 
   deinit {
