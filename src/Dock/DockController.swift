@@ -113,11 +113,13 @@ final class DockController {
   }
 
   /// Restores Wine's key window after the launcher activates its native menus.
-  func finishActivation() {
-    guard returningFocusToGame else { return }
+  @discardableResult
+  func finishActivation() -> Bool {
+    guard returningFocusToGame else { return false }
 
     returningFocusToGame = false
     activate()
+    return true
   }
 
   private func takeMenuOwnership(pid: pid_t) {

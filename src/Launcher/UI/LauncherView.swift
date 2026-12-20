@@ -29,15 +29,19 @@ struct LauncherView: View {
       VStack(alignment: .leading, spacing: 16) {
         VStack(alignment: .leading, spacing: 24) {
           header
+            .padding(.horizontal, 32)
+            .padding(.top, 32)
+            .overlay { LauncherDragArea() }
           progress
+            .padding(.horizontal, 32)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
 
         recentActivity
+          .padding(.horizontal, 32)
         controls
+          .padding(.horizontal, 32)
       }
-      .padding(.horizontal, 32)
-      .padding(.top, 32)
       .padding(.bottom, 20)
 
       closeControl
@@ -181,4 +185,16 @@ struct LauncherView: View {
 
     return "Ready to play"
   }
+}
+
+/// Give the borderless launcher a drag surface above the SwiftUI hosting view.
+private struct LauncherDragArea: NSViewRepresentable {
+  final class DragView: NSView {
+    override func mouseDown(with event: NSEvent) {
+      window?.performDrag(with: event)
+    }
+  }
+
+  func makeNSView(context: Context) -> DragView { DragView() }
+  func updateNSView(_ view: DragView, context: Context) {}
 }

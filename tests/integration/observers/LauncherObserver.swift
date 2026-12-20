@@ -126,6 +126,7 @@ enum LauncherObserver {
             fail("MTGO helper executable was \(executable?.path ?? "nil"); expected \(expected.path).")
           }
           print("PASS: the same native process remained the sole Dock owner; MTGO's visible UI stayed in an accessory helper.")
+          checkAppSwitch(owner: owner, target: game)
           break
         }
         guard Date() < end else {
@@ -146,6 +147,53 @@ enum LauncherObserver {
     } else {
       print("PASS: routine startup kept the progress window hidden while retaining the Dock entry.")
     }
+  }
+
+  @MainActor
+  private static func checkAppSwitch(owner: NSRunningApplication, target: NSRunningApplication) {
+    let workspace = NSWorkspace.shared
+    func waitForFocus(_ app: NSRunningApplication, menuOwner: NSRunningApplication? = nil) {
+      let deadline = Date().addingTimeInterval(3)
+      while Date() < deadline {
+        let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+        let front = windows.first {
+          ($0[kCGWindowLayer as String] as? Int) == 0
+            && (($0[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 0) > 0
+        }
+        if workspace.frontmostApplication == app, menuOwner == nil || workspace.menuBarOwningApplication == menuOwner,
+          front?[kCGWindowOwnerPID as String] as? pid_t == app.processIdentifier { return }
+        let next = Date().addingTimeInterval(0.02)
+        if let event = NSApp.nextEvent(matching: .any, until: next, inMode: .default, dequeue: true) {
+          NSApp.sendEvent(event)
+        }
+      }
+      fail("Expected foreground window from \(app.processIdentifier), "
+        + "got focus \(workspace.frontmostApplication?.processIdentifier ?? -1) "
+        + "and menus \(workspace.menuBarOwningApplication?.processIdentifier ?? -1).")
+    }
+
+    // Switch away, then activate the Dock owner as Command-Tab does, without sending a reopen event.
+    let observer = NSApplication.shared
+    observer.setActivationPolicy(.regular)
+    observer.finishLaunching()
+    let menu = NSMenu()
+    menu.addItem(withTitle: "Test", action: nil, keyEquivalent: "").submenu = NSMenu(title: "App switch test")
+    observer.mainMenu = menu
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
+      styleMask: .titled, backing: .buffered, defer: false)
+    window.center()
+    window.makeKeyAndOrderFront(nil)
+    defer { window.orderOut(nil) }
+    observer.activate(ignoringOtherApps: true)
+    waitForFocus(.current)
+    if #available(macOS 14, *) {
+      observer.yieldActivation(to: owner)
+      owner.activate(from: .current, options: [])
+    } else {
+      owner.activate(options: [.activateIgnoringOtherApps])
+    }
+    waitForFocus(target, menuOwner: owner)
+    print("PASS: activating the Dock owner returned focus to MTGO and kept the native menus.")
   }
 
   @MainActor
@@ -171,6 +219,7 @@ enum LauncherObserver {
             + "displays=\(NSScreen.screens.map { $0.visibleFrame }).")
         }
         guard app.activationPolicy == .regular else { fail("Native launcher has no Dock entry.") }
+        checkAppSwitch(owner: app, target: app)
         print("PASS: native launcher presented an on-screen window with its Dock entry.")
         return
       }
