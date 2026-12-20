@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     },
     didCloseWindow: { [weak self] in self?.session.mainWindowClosed() }
   )
+  private var confirmingQuit = false
   private var pendingTermination = false
   private var gamePresented = false
   private var reopenAfterExit = false
@@ -56,8 +57,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
       .receive(on: RunLoop.main).sink { [weak self] _ in self?.activateGameIfReady() }
       .store(in: &subscriptions)
 
-    // @Published emits before storage changes; presentation also reads session.state.
-    session.$state.dropFirst().receive(on: RunLoop.main).sink { [weak self] state in
+    // Deliver after @Published updates storage, even in AppKit's deferred quit modal loop.
+    session.$state.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] state in
       self?.updatePresentation(for: state)
     }.store(in: &subscriptions)
 
@@ -108,7 +109,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     hideOthers.keyEquivalentModifierMask = [.command, .option]
     applicationMenu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
     applicationMenu.addItem(.separator())
-    applicationMenu.addItem(withTitle: "Quit MTGO", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    applicationMenu.addItem(
+      withTitle: "Quit MTGO", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"
+    ).target = application
 
     let fileMenu = submenu("File")
     fileMenu.addItem(withTitle: "Close Window", action: #selector(performClose(_:)), keyEquivalent: "w").target = self
@@ -343,6 +346,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
   }
 
   private func activateGame() {
+    guard !confirmingQuit else { return }
     let application = NSApplication.shared
     guard session.isRunning, !pendingTermination, !application.isHidden,
       !application.windows.contains(where: { $0.isVisible }) else { return }
@@ -358,6 +362,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
   }
 
   func applicationDidBecomeActive(_ notification: Notification) {
+    guard !confirmingQuit else { return }
     dock.clearAttention()
     // Command-Tab activates the Dock owner without sending a reopen event.
     guard !dock.finishActivation(), !pendingTermination else { return }
@@ -408,15 +413,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     if pendingTermination { return .terminateLater }
+    if confirmingQuit { return .terminateCancel }
 
+    // The game may own keyboard focus when Quit arrives. Keep it on the native alert.
+    confirmingQuit = true
+    sender.activate(ignoringOtherApps: true)
     let alert = NSAlert()
     alert.messageText = "Stop MTGO and quit?"
     alert.informativeText = "MTGO will close, and any installation in progress will stop."
     alert.addButton(withTitle: "Stop and Quit")
     alert.addButton(withTitle: "Cancel")
 
-    guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+    let response = alert.runModal()
+    confirmingQuit = false
+    guard response == .alertFirstButtonReturn else {
+      activateGameIfReady()
+      return .terminateCancel
+    }
 
+    // Session cleanup may have finished while the alert was open.
+    guard session.isBusy else { return .terminateNow }
     pendingTermination = true
     session.stop()
     return .terminateLater

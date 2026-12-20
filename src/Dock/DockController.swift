@@ -57,6 +57,7 @@ final class DockController {
           if name == Self.ready {
             self?.attach(pid: pid, frame: frame)
           } else if name == Self.activated {
+            guard NSApplication.shared.modalWindow == nil else { return }
             self?.takeMenuOwnership(pid: pid)
           } else if name == Self.closed {
             self?.windowClosed(pid: pid)
