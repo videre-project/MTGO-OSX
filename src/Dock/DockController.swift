@@ -4,7 +4,7 @@ import AppKit
 @MainActor
 final class DockController {
   enum WindowAction: String {
-    case close, minimize, zoom
+    case close, minimize, zoom, hide, unhide
   }
 
   private static let ready = Notification.Name("WineAppDockProxyReady")
@@ -123,7 +123,8 @@ final class DockController {
   }
 
   private func takeMenuOwnership(pid: pid_t) {
-    guard let application, application.processIdentifier == pid, !application.isTerminated,
+    guard !NSApplication.shared.isHidden, let application,
+      application.processIdentifier == pid, !application.isTerminated,
       NSWorkspace.shared.menuBarOwningApplication?.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
 
     // A game-window click must update the menu bar before returning focus to Wine.
@@ -140,7 +141,12 @@ final class DockController {
   }
 
   func hide() {
-    application?.hide()
+    returningFocusToGame = false
+    performWindowAction(.hide)
+  }
+
+  func unhide() {
+    performWindowAction(.unhide)
   }
 
   func detach() {

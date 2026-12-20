@@ -1,0 +1,21 @@
+Hide and restore the Wine accessory windows with their native Dock owner.
+
+--- a/dlls/winemac.drv/cocoa_app.m
++++ b/dlls/winemac.drv/cocoa_app.m
+@@ -323,10 +323,12 @@
+         NSWindow* window = [NSApp keyWindow] ?: [NSApp mainWindow];
+
+         if (![owner isKindOfClass:[NSNumber class]] || owner.intValue != self.dockOwner.processIdentifier ||
+-            ![action isKindOfClass:[NSString class]] || ![window isKindOfClass:[WineWindow class]])
+-            return;
+-
+-        [(WineWindow*)window requestWindowAction:action];
++            ![action isKindOfClass:[NSString class]]) return;
++
++        /* The accessory process can have visible windows even when none is key. */
++        if ([action isEqualToString:@"hide"]) [NSApp hide:nil];
++        else if ([action isEqualToString:@"unhide"]) [NSApp unhideWithoutActivation];
++        else if ([window isKindOfClass:[WineWindow class]]) [(WineWindow*)window requestWindowAction:action];
+     }
+
+     - (void) activateFromDock:(NSNotification*)notification

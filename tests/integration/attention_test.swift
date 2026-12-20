@@ -208,6 +208,16 @@ final class DockAttentionTests: NSObject, NSApplicationDelegate {
 
       try await activateFinder()
 
+      // An accessory can stay on screen after losing focus. Check the window itself.
+      try await wait("The Wine fixture never appeared", until: gameWindowVisible)
+      dock.hide()
+      try await wait("Hide left the Wine fixture on screen", until: { try !gameWindowVisible() })
+      dock.unhide()
+      try await wait("Unhide did not restore the Wine fixture", until: gameWindowVisible)
+      guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder" else {
+        throw failure("Restoring the window stole focus")
+      }
+
       try await send(.caption, to: commands)
       try await pause(0.3)
       guard !(NSApplication.shared.dockTile.contentView is DockAttentionView) else {
@@ -299,6 +309,18 @@ final class DockAttentionTests: NSObject, NSApplicationDelegate {
   func applicationDidBecomeActive(_ notification: Notification) {
     dock?.clearAttention()
     dock?.finishActivation()
+  }
+
+  private func gameWindowVisible() throws -> Bool {
+    guard let gamePID,
+      let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]]
+    else { throw failure("Could not inspect the Wine fixture windows") }
+
+    return windows.contains {
+      ($0[kCGWindowOwnerPID as String] as? pid_t) == gamePID
+        && ($0[kCGWindowLayer as String] as? Int) == 0
+        && (($0[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 0) > 0
+    }
   }
 
   private func activateGame() async throws {

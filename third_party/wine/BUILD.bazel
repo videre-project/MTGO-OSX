@@ -23,6 +23,7 @@ common_patches = [
     "patches/macos-dock-owner.patch",
     "patches/macos-startup-transition.patch",
     "patches/macos-dock-attention.patch",
+    "patches/macos-dock-hide.patch",
     "patches/macos-modal-focus.patch",
     "patches/macos-file-panels.patch",
     "patches/macos-keyboard-locale.patch",
