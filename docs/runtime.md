@@ -17,7 +17,7 @@ Implementation: [RuntimeInstaller.swift](../src/Runtime/RuntimeInstaller.swift) 
 | --- | --- |
 | `RuntimePackages.json` | Catalog schema 1; download URL and SHA-256 for each packaged architecture. |
 | Download | SHA-256 matches its catalog entry. |
-| `runtime.json` | Manifest schema 2 or 3, native architecture, Dock protocol 5 and a compatible minimum macOS version. Schema 3 requires a probe-aware launcher and an Intel graphics probe. |
+| `runtime.json` | Manifest schema 2 or 3, native architecture, Dock protocol 6 and a compatible minimum macOS version. Schema 3 requires a probe-aware launcher and an Intel graphics probe. |
 | Executables and libraries | Required files exist, executables have execution permission, and Mach-O/PE headers match the selected architecture. |
 | Metal backend | DXVK, MoltenVK and any declared graphics probe match the native architecture. |
 | Runtime helper | `MTGO.app` passes strict code-signature verification. |
@@ -115,8 +115,9 @@ Implementation: [DockController.swift](../src/Dock/DockController.swift) and [Wi
 | Close, Minimize and Zoom | Forward a fixed command set to Wine when the game has focus; native windows use AppKit actions. |
 | Menu-bar focus | Activate the native launcher, then return focus to Wine after AppKit confirms activation. Check current activation state to prevent loops. |
 | Hide and restore MTGO | Hide the Wine windows with the launcher. Restoring the launcher reveals the game without taking focus from Settings. |
+| Menu shortcuts | Intercept `Command-W`, `Command-M`, `Command-H`, `Command-Q`, `Command-,`, and `Command-0` in Wine, release the mapped Control modifier, and forward launcher commands back to the native owner. |
 
-Wine verifies the owner PID before applying commands to a key or main window. Runtime installation requires Dock protocol 5 for these notifications and commands.
+Wine verifies the owner PID before applying commands to a key or main window. Runtime installation requires Dock protocol 6 for these notifications and commands.
 
 ### Taskbar Attention
 

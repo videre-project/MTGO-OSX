@@ -37,7 +37,7 @@ struct WineRuntime {
     let architecture = manifest.architecture
 
     // The Mac driver must support window handoff, menu commands and taskbar attention.
-    guard manifest.dockProtocolVersion == 5 else {
+    guard manifest.dockProtocolVersion == 6 else {
       throw ApplicationError(message: "The selected Wine runtime is incompatible with this launcher. Use the automatic runtime in Settings.")
     }
     try validateMacOSVersion(manifest.minimumMacOSVersion)

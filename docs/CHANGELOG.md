@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.0] - 2026-12-20
+
+### Added
+
+- Route macOS menu shortcuts (`Command-W`, `Command-M`, `Command-H`, `Command-Q`, `Command-,`, and `Command-0`) while MTGO has keyboard focus. ([#14](https://github.com/videre-project/MTGO-OSX/pull/14))
+
+### Fixed
+
+- Restore focus to MTGO or the setup window when switching back with Command-Tab, and allow dragging the setup window by its header. ([#8](https://github.com/videre-project/MTGO-OSX/pull/8))
+- Hide and restore MTGO game windows with the native launcher without stealing focus from Settings or other apps. ([#9](https://github.com/videre-project/MTGO-OSX/pull/9))
+- Fix an issue where choosing Quit could hang indefinitely while waiting for session cleanup. ([#13](https://github.com/videre-project/MTGO-OSX/pull/13))
+
 ## [0.4.2] - 2026-12-17
 
 ### Fixed

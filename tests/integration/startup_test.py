@@ -42,7 +42,7 @@ class MTGORuntimeTests(unittest.TestCase):
         rejected_prefix = runtime.prefix.parent / "RejectedPrefix"
         incompatible.mkdir()
         manifest = json.loads((runtime.source_runtime / "runtime.json").read_text())
-        manifest["dockProtocolVersion"] = 4
+        manifest["dockProtocolVersion"] = 5
         (incompatible / "runtime.json").write_text(json.dumps(manifest))
 
         with runtime.start_app("incompatible-runtime", arguments=("-showStartupProgress", "NO"), environment={

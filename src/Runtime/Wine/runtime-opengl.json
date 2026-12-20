@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "dockProtocolVersion": 5,
+  "dockProtocolVersion": 6,
   "architecture": "arm64",
   "wine": "MTGO.app/Contents/Resources/bin/wine",
   "wineserver": "MTGO.app/Contents/Resources/bin/wineserver",
