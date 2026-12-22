@@ -28,6 +28,7 @@ common_patches = [
     "patches/macos-file-panels.patch",
     "patches/macos-keyboard-locale.patch",
     "patches/preserve-minimized-surface.patch",
+    "patches/snapshot-layered-surface.patch",
     "patches/macos-main-thread-dispatch.patch",
     "patches/macos-cocoa-startup.patch",
     "patches/macos-opengl-rectangles.patch",
