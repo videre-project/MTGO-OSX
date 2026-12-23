@@ -1,0 +1,37 @@
+--- a/dlls/winemac.drv/surface.c
++++ b/dlls/winemac.drv/surface.c
+@@ -83,6 +83,7 @@
+ {
+     struct macdrv_window_surface *surface = get_mac_surface(window_surface);
+     CGImageAlphaInfo alpha_info = (window_surface->alpha_mask ? kCGImageAlphaPremultipliedFirst : kCGImageAlphaNoneSkipFirst);
++    CGDataProviderRef provider;
+     CGColorSpaceRef colorspace;
+     CGImageRef image;
+     struct macdrv_win_data *data;
+@@ -90,11 +91,25 @@
+     /* Cocoa animates the full-size window, not the Win32 iconic surface. */
+     if (NtUserGetWindowLongW(window_surface->hwnd, GWL_STYLE) & WS_MINIMIZE) return TRUE;
+
++    /* AppKit consumes the image asynchronously. Snapshot layered windows under
++     * the surface lock before the next UpdateLayeredWindow clears its dirty rect. */
++    if (window_surface->alpha_mask)
++    {
++        CFDataRef frame = CFDataCreate(kCFAllocatorDefault, color_bits, color_info->bmiHeader.biSizeImage);
++        if (!frame) return FALSE;
++        provider = CGDataProviderCreateWithCFData(frame);
++        CFRelease(frame);
++        if (!provider) return FALSE;
++    }
++    else provider = CGDataProviderRetain(surface->provider);
++
+     colorspace = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+     image = CGImageCreate(color_info->bmiHeader.biWidth, abs(color_info->bmiHeader.biHeight), 8, 32,
+                           color_info->bmiHeader.biSizeImage / abs(color_info->bmiHeader.biHeight), colorspace,
+-                          alpha_info | kCGBitmapByteOrder32Little, surface->provider, NULL, retina_on, kCGRenderingIntentDefault);
++                          alpha_info | kCGBitmapByteOrder32Little, provider, NULL, retina_on, kCGRenderingIntentDefault);
+     CGColorSpaceRelease(colorspace);
++    CGDataProviderRelease(provider);
++    if (!image) return FALSE;
+
+     macdrv_window_set_color_image(surface->window, image, cgrect_from_rect(*rect), cgrect_from_rect(*dirty));
+     CGImageRelease(image);
