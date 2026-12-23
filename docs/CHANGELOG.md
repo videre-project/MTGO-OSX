@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.1] - 2026-12-23
+
+### Fixed
+
+- Prevent brief transparent flashes in MTGO match and lobby windows by snapshotting layered surfaces before the next update clears their pixels. ([#15](https://github.com/videre-project/MTGO-OSX/pull/15))
+
 ## [0.5.0] - 2026-12-20
 
 ### Added
